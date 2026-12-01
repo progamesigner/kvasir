@@ -130,12 +130,12 @@ class HeimdallStore:
         }
 
     def delete_file(self, repo: str, rel_path: str) -> None:
-        self.conn.execute(
-            "DELETE FROM files WHERE repo = ? AND rel_path = ?", (repo, rel_path)
-        )
-        self.conn.execute(
-            "DELETE FROM file_fts WHERE repo = ? AND rel_path = ?", (repo, rel_path)
-        )
+        row = self.conn.execute(
+            "SELECT id FROM files WHERE repo = ? AND rel_path = ?", (repo, rel_path)
+        ).fetchone()
+        if row is not None:
+            self.conn.execute("DELETE FROM file_fts WHERE rowid = ?", (row["id"],))
+            self.conn.execute("DELETE FROM files WHERE id = ?", (row["id"],))
         self.conn.execute(
             "DELETE FROM symbols WHERE repo = ? AND rel_path = ?", (repo, rel_path)
         )
@@ -155,9 +155,11 @@ class HeimdallStore:
         sha256: str,
         content: str,
         parsed: ParsedFile,
+        is_new: bool = False,
     ) -> None:
-        self.delete_file(repo, rel_path)
-        self.conn.execute(
+        if not is_new:
+            self.delete_file(repo, rel_path)
+        cur = self.conn.execute(
             """
             INSERT INTO files (repo, rel_path, language, size_bytes, mtime_ns, sha256, line_count)
             VALUES (?, ?, ?, ?, ?, ?, ?)
@@ -172,9 +174,10 @@ class HeimdallStore:
                 parsed.line_count,
             ),
         )
+        file_id = cur.lastrowid
         self.conn.execute(
-            "INSERT INTO file_fts (repo, rel_path, language, content) VALUES (?, ?, ?, ?)",
-            (repo, rel_path, parsed.language, content),
+            "INSERT INTO file_fts (rowid, repo, rel_path, language, content) VALUES (?, ?, ?, ?, ?)",
+            (file_id, repo, rel_path, parsed.language, content),
         )
         if parsed.symbols:
             self.conn.executemany(

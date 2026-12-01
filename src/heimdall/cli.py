@@ -32,6 +32,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_idx = sub.add_parser("index", help="Index one or more local repository directories")
     p_idx.add_argument("paths", nargs="+", help="Repository paths to index")
+    p_idx.add_argument("--workers", type=int, default=os.cpu_count() or 1)
 
     sub.add_parser("stats", help="Show indexed repository statistics")
 
@@ -72,7 +73,7 @@ def main(argv: list[str] | None = None) -> int:
     store = HeimdallStore(db_path)
     try:
         if args.command == "index":
-            indexer = RepoIndexer(store)
+            indexer = RepoIndexer(store, workers=args.workers)
             res = indexer.index_many(args.paths)
             print(json.dumps(res, indent=2, ensure_ascii=False))
         elif args.command == "stats":

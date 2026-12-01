@@ -3,9 +3,11 @@ from __future__ import annotations
 import hashlib
 import os
 import time
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from heimdall.models import ParsedFile
 from heimdall.parser import detect_language, parse_manifests, parse_source
 from heimdall.store import HeimdallStore
 
@@ -32,10 +34,35 @@ DEFAULT_SKIP_DIRS = {
 MAX_FILE_BYTES = 1_048_576  # 1 MiB
 
 
+def _parse_file_task(
+    task: tuple[str, str, str, int, int, str | None],
+) -> tuple[str, str, int, int, str, str | None, ParsedFile | None]:
+    """Read, hash, and Tree-sitter parse a single file in a worker process."""
+    fpath_str, rel_path, lang, size_bytes, mtime_ns, prev_sha = task
+    try:
+        raw = Path(fpath_str).read_bytes()
+        if b"\x00" in raw[:4096]:
+            return ("skip", rel_path, size_bytes, mtime_ns, "", None, None)
+        digest = hashlib.sha256(raw).hexdigest()
+        if prev_sha is not None and prev_sha == digest:
+            return ("unchanged_hash", rel_path, size_bytes, mtime_ns, digest, None, None)
+        content = raw.decode("utf-8", errors="replace")
+        parsed = parse_source(lang, content)
+        return ("parsed", rel_path, size_bytes, mtime_ns, digest, content, parsed)
+    except Exception:
+        return ("error", rel_path, size_bytes, mtime_ns, "", None, None)
+
+
 class RepoIndexer:
-    def __init__(self, store: HeimdallStore, skip_dirs: set[str] | None = None) -> None:
+    def __init__(
+        self,
+        store: HeimdallStore,
+        skip_dirs: set[str] | None = None,
+        workers: int = 1,
+    ) -> None:
         self.store = store
         self.skip_dirs = skip_dirs if skip_dirs is not None else set(DEFAULT_SKIP_DIRS)
+        self.workers = max(1, workers)
 
     def index_repo(self, repo_path: str | Path, repo_name: str | None = None) -> dict[str, Any]:
         t0 = time.perf_counter()
@@ -50,6 +77,7 @@ class RepoIndexer:
 
         existing = self.store.get_repo_files(name)
         seen_paths: set[str] = set()
+        pending_tasks: list[tuple[str, str, str, int, int, str | None]] = []
         indexed_files = 0
         skipped_files = 0
         error_files = 0
@@ -76,31 +104,64 @@ class RepoIndexer:
                     skipped_files += 1
                     continue
 
-                try:
-                    raw = fpath.read_bytes()
-                    if b"\x00" in raw[:4096]:
-                        continue
-                    digest = hashlib.sha256(raw).hexdigest()
-                    if prev is not None and prev[2] == digest:
+                pending_tasks.append(
+                    (
+                        str(fpath),
+                        rel_path,
+                        lang,
+                        st.st_size,
+                        st.st_mtime_ns,
+                        prev[2] if prev is not None else None,
+                    )
+                )
+
+        if self.workers > 1 and len(pending_tasks) >= 32:
+            with ProcessPoolExecutor(max_workers=self.workers) as pool:
+                results_iter = pool.map(_parse_file_task, pending_tasks, chunksize=16)
+                for status, rel_path, size_bytes, mtime_ns, digest, content, parsed in results_iter:
+                    if status == "parsed" and content is not None and parsed is not None:
+                        self.store.upsert_file(
+                            repo=name,
+                            rel_path=rel_path,
+                            size_bytes=size_bytes,
+                            mtime_ns=mtime_ns,
+                            sha256=digest,
+                            content=content,
+                            parsed=parsed,
+                            is_new=(rel_path not in existing),
+                        )
+                        indexed_files += 1
+                    elif status == "unchanged_hash":
                         self.store.conn.execute(
                             "UPDATE files SET mtime_ns = ?, size_bytes = ? WHERE repo = ? AND rel_path = ?",
-                            (st.st_mtime_ns, st.st_size, name, rel_path),
+                            (mtime_ns, size_bytes, name, rel_path),
                         )
                         skipped_files += 1
-                        continue
-                    content = raw.decode("utf-8", errors="replace")
-                    parsed = parse_source(lang, content)
+                    elif status == "error":
+                        error_files += 1
+        else:
+            for task in pending_tasks:
+                status, rel_path, size_bytes, mtime_ns, digest, content, parsed = _parse_file_task(
+                    task
+                )
+                if status == "parsed" and content is not None and parsed is not None:
                     self.store.upsert_file(
                         repo=name,
                         rel_path=rel_path,
-                        size_bytes=st.st_size,
-                        mtime_ns=st.st_mtime_ns,
+                        size_bytes=size_bytes,
+                        mtime_ns=mtime_ns,
                         sha256=digest,
                         content=content,
                         parsed=parsed,
                     )
                     indexed_files += 1
-                except Exception:
+                elif status == "unchanged_hash":
+                    self.store.conn.execute(
+                        "UPDATE files SET mtime_ns = ?, size_bytes = ? WHERE repo = ? AND rel_path = ?",
+                        (mtime_ns, size_bytes, name, rel_path),
+                    )
+                    skipped_files += 1
+                elif status == "error":
                     error_files += 1
 
         deleted_files = 0
@@ -128,5 +189,6 @@ class RepoIndexer:
         return {
             "repos": results,
             "cross_repo_edges_linked": linked_edges,
+            "workers": self.workers,
             "total_elapsed_ms": round((time.perf_counter() - t0) * 1000, 2),
         }

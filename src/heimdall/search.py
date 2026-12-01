@@ -17,6 +17,13 @@ class CodeSearcher:
     def __init__(self, store: HeimdallStore, zoekt_url: str | None = None) -> None:
         self.store = store
         self.zoekt_url = (zoekt_url or os.environ.get("HEIMDALL_ZOEKT_URL") or "").rstrip("/")
+        self._http: httpx.Client | None = (
+            httpx.Client(base_url=self.zoekt_url, timeout=5.0) if self.zoekt_url else None
+        )
+
+    def close(self) -> None:
+        if self._http is not None:
+            self._http.close()
 
     def search(
         self,
@@ -54,7 +61,10 @@ class CodeSearcher:
         if case_sensitive:
             parts.append("case:yes")
         payload = {"Q": " ".join(parts), "Opts": {"MaxDocDisplayCount": limit}}
-        resp = httpx.post(f"{self.zoekt_url}/api/search", json=payload, timeout=5.0)
+        if self._http is not None:
+            resp = self._http.post("/api/search", json=payload)
+        else:
+            resp = httpx.post(f"{self.zoekt_url}/api/search", json=payload, timeout=5.0)
         resp.raise_for_status()
         data = resp.json()
 
