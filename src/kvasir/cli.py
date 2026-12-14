@@ -6,25 +6,25 @@ import os
 import sys
 from pathlib import Path
 
-from heimdall.indexer import RepoIndexer
-from heimdall.search import CodeSearcher
-from heimdall.server import DEFAULT_DB_PATH, create_server
-from heimdall.store import HeimdallStore
+from kvasir.indexer import RepoIndexer
+from kvasir.search import CodeSearcher
+from kvasir.server import DEFAULT_DB_PATH, create_server
+from kvasir.store import KvasirStore
 
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(
-        prog="heimdall",
+        prog="kvasir",
         description="Cross-repo code AST indexer, dependency graph, and search MCP server",
     )
     p.add_argument(
         "--db",
-        default=os.environ.get("HEIMDALL_DB_PATH", str(DEFAULT_DB_PATH)),
+        default=os.environ.get("KVASIR_DB_PATH", str(DEFAULT_DB_PATH)),
         help="Path to SQLite index database",
     )
     p.add_argument(
         "--zoekt-url",
-        default=os.environ.get("HEIMDALL_ZOEKT_URL"),
+        default=os.environ.get("KVASIR_ZOEKT_URL"),
         help="Optional Zoekt webserver base URL (e.g. http://127.0.0.1:6070)",
     )
 
@@ -56,7 +56,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_graph.add_argument("--repo", default=None)
     p_graph.add_argument("--include-external", action="store_true")
 
-    sub.add_parser("serve", help="Run the Heimdall MCP server over stdio")
+    sub.add_parser("serve", help="Run the Kvasir MCP server over stdio")
 
     return p
 
@@ -70,7 +70,7 @@ def main(argv: list[str] | None = None) -> int:
         mcp.run()
         return 0
 
-    store = HeimdallStore(db_path)
+    store = KvasirStore(db_path)
     try:
         if args.command == "index":
             indexer = RepoIndexer(store, workers=args.workers)

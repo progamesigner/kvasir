@@ -13,7 +13,7 @@ import tree_sitter_rust
 import tree_sitter_typescript
 from tree_sitter import Language, Node, Parser
 
-from heimdall.models import (
+from kvasir.models import (
     ImportEdge,
     ManifestDep,
     ParsedFile,

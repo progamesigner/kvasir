@@ -7,9 +7,9 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Any
 
-from heimdall.models import ParsedFile
-from heimdall.parser import detect_language, parse_manifests, parse_source
-from heimdall.store import HeimdallStore
+from kvasir.models import ParsedFile
+from kvasir.parser import detect_language, parse_manifests, parse_source
+from kvasir.store import KvasirStore
 
 DEFAULT_SKIP_DIRS = {
     ".git",
@@ -56,7 +56,7 @@ def _parse_file_task(
 class RepoIndexer:
     def __init__(
         self,
-        store: HeimdallStore,
+        store: KvasirStore,
         skip_dirs: set[str] | None = None,
         workers: int = 1,
     ) -> None:

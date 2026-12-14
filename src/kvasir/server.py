@@ -6,23 +6,23 @@ from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-from heimdall.indexer import RepoIndexer
-from heimdall.search import CodeSearcher
-from heimdall.store import HeimdallStore
+from kvasir.indexer import RepoIndexer
+from kvasir.search import CodeSearcher
+from kvasir.store import KvasirStore
 
-DEFAULT_DB_PATH = Path.home() / ".cache" / "heimdall" / "index.db"
+DEFAULT_DB_PATH = Path.home() / ".cache" / "kvasir" / "index.db"
 
 
 def create_server(
     db_path: str | Path | None = None,
     zoekt_url: str | None = None,
 ) -> MCPServer:
-    resolved_db = Path(db_path or os.environ.get("HEIMDALL_DB_PATH") or DEFAULT_DB_PATH)
-    store = HeimdallStore(resolved_db)
+    resolved_db = Path(db_path or os.environ.get("KVASIR_DB_PATH") or DEFAULT_DB_PATH)
+    store = KvasirStore(resolved_db)
     indexer = RepoIndexer(store)
     searcher = CodeSearcher(store, zoekt_url=zoekt_url)
 
-    mcp = MCPServer("heimdall")
+    mcp = MCPServer("kvasir")
 
     @mcp.tool()
     def list_repos() -> list[dict[str, Any]]:

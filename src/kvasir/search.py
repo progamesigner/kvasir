@@ -7,16 +7,16 @@ from typing import Any
 
 import httpx
 
-from heimdall.models import SearchHit
-from heimdall.store import HeimdallStore
+from kvasir.models import SearchHit
+from kvasir.store import KvasirStore
 
 _TOKEN_RE = re.compile(r"[A-Za-z0-9_]{3,}")
 
 
 class CodeSearcher:
-    def __init__(self, store: HeimdallStore, zoekt_url: str | None = None) -> None:
+    def __init__(self, store: KvasirStore, zoekt_url: str | None = None) -> None:
         self.store = store
-        self.zoekt_url = (zoekt_url or os.environ.get("HEIMDALL_ZOEKT_URL") or "").rstrip("/")
+        self.zoekt_url = (zoekt_url or os.environ.get("KVASIR_ZOEKT_URL") or "").rstrip("/")
         self._http: httpx.Client | None = (
             httpx.Client(base_url=self.zoekt_url, timeout=5.0) if self.zoekt_url else None
         )

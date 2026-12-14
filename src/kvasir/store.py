@@ -6,7 +6,7 @@ import time
 from pathlib import Path
 from typing import Any
 
-from heimdall.models import ManifestDep, ParsedFile
+from kvasir.models import ManifestDep, ParsedFile
 
 SCHEMA_SQL = """
 PRAGMA journal_mode = WAL;
@@ -95,7 +95,7 @@ CREATE INDEX IF NOT EXISTS idx_repo_deps_target ON repo_deps(target_repo);
 """
 
 
-class HeimdallStore:
+class KvasirStore:
     def __init__(self, db_path: str | Path) -> None:
         self.db_path = Path(db_path)
         self.db_path.parent.mkdir(parents=True, exist_ok=True)
