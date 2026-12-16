@@ -44,3 +44,9 @@ uv run kvasir serve
 
 - `KVASIR_DB_PATH`：SQLite 索引檔路徑（預設 `~/.cache/kvasir/index.db`）
 - `KVASIR_ZOEKT_URL`：可選的 Zoekt webserver 位址（例如 `http://127.0.0.1:6070`）
+
+## 授權條款
+
+Kvasir 的原始碼與文件採用 [Apache 授權條款 2.0 版](LICENSE)。第三方元件各自適用原有的授權條款。
+
+Copyright (c) 2026 Yang Sheng Han
