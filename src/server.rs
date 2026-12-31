@@ -26,9 +26,7 @@ struct IndexRepos {
 #[derive(Deserialize, JsonSchema)]
 struct SearchCode {
     query: String,
-    #[serde(default)]
     repo: Option<String>,
-    #[serde(default)]
     language: Option<String>,
     #[serde(default)]
     regex: bool,
@@ -41,11 +39,8 @@ struct SearchCode {
 #[derive(Deserialize, JsonSchema)]
 struct FindSymbol {
     name: String,
-    #[serde(default)]
     kind: Option<String>,
-    #[serde(default)]
     repo: Option<String>,
-    #[serde(default)]
     language: Option<String>,
     #[serde(default)]
     exact: bool,
@@ -56,7 +51,6 @@ struct FindSymbol {
 #[derive(Deserialize, JsonSchema)]
 struct FindReferences {
     symbol_name: String,
-    #[serde(default)]
     repo: Option<String>,
     #[serde(default = "hundred")]
     limit: i64,
@@ -70,9 +64,7 @@ struct GetFileOutline {
 
 #[derive(Deserialize, JsonSchema)]
 struct GetDependencyGraph {
-    #[serde(default)]
     repo: Option<String>,
-    #[serde(default)]
     rel_path: Option<String>,
     #[serde(default)]
     include_external: bool,
