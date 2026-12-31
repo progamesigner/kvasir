@@ -317,8 +317,7 @@ impl Store {
             if import.starts_with('.') {
                 continue;
             }
-            let provider = package_candidates(import)
-                .iter()
+            let provider = package_candidates(&import.to_lowercase())
                 .filter_map(|candidate| providers.get(candidate))
                 .find(|provider| *provider != source);
             if let Some(provider) = provider {
@@ -485,21 +484,9 @@ impl Store {
     }
 }
 
-/// Package names an import path may refer to, most specific first.
-fn package_candidates(import: &str) -> Vec<String> {
-    let import = import.to_lowercase();
-    let mut candidates = vec![import.clone()];
-    if import.contains('/') {
-        let parts: Vec<&str> = import.split('/').collect();
-        candidates.push(parts[0].into());
-        if parts.len() >= 3 {
-            candidates.push(parts[..3].join("/"));
-        }
-    }
-    for separator in [".", "::"] {
-        if let Some((package, _)) = import.split_once(separator) {
-            candidates.push(package.into());
-        }
-    }
-    candidates
+/// Package names an import path may refer to, longest first.
+fn package_candidates(import: &str) -> impl Iterator<Item = &str> {
+    let paths = std::iter::successors(Some(import), |path| Some(path.rsplit_once('/')?.0));
+    let separators = [".", "::"].into_iter().filter(|_| !import.contains('/'));
+    paths.chain(separators.filter_map(|separator| Some(import.split_once(separator)?.0)))
 }

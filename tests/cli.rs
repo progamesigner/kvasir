@@ -145,6 +145,14 @@ fn links_repos_through_manifests_and_imports() {
         assert_eq!(found.as_array().unwrap().len(), 1);
         assert_eq!(found[0]["repo"], "moved");
     }
+
+    write(dir.path(), "github/go.mod", "module k8s.io/api\n");
+    let source = "package a\nimport (\n\"k8s.io/api/v1\"\n\"github.com/x/y\"\n)\n";
+    write(dir.path(), "go/a.go", source);
+    run(dir.path(), &["index", "github", "go"]);
+    let graph = run(dir.path(), &["graph", "--repo", "go"]);
+    assert_eq!(graph["edges"].as_array().unwrap().len(), 1);
+    assert_eq!(graph["edges"][0]["target_package"], "k8s.io/api/v1");
 }
 
 #[test]
