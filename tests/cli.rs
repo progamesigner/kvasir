@@ -1,6 +1,7 @@
 use std::fs;
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
+use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 use std::process::{Command, Output, Stdio};
 
@@ -95,6 +96,14 @@ fn indexes_only_what_changed() {
     write(dir.path(), "app/b.py", "\0binary");
     assert_eq!(counts(&run(dir.path(), &["index", "app"])), [0, 0, 1, 0]);
     assert_eq!(run(dir.path(), &["symbol", "renamed"]), json!([]));
+
+    write(dir.path(), "app/sub/d.py", "def kept(): pass\n");
+    run(dir.path(), &["index", "app"]);
+    for mode in [0o000, 0o444, 0o755] {
+        let mode = fs::Permissions::from_mode(mode);
+        fs::set_permissions(dir.path().join("app/sub"), mode).unwrap();
+        assert_eq!(counts(&run(dir.path(), &["index", "app"]))[2], 0);
+    }
 }
 
 #[test]

@@ -64,8 +64,13 @@ pub fn open_index(path: &Path) -> Result<Store> {
     if !store.is_current()? {
         for root in store.reset()? {
             eprintln!("kvasir: index schema changed, rebuilding {root}");
-            if let Err(error) = index_repo(&store, &root) {
-                eprintln!("kvasir: dropped {root} from the index: {error:#}");
+            match index_repo(&store, &root) {
+                Ok(result) if result["error_files"] != 0 => {
+                    let count = &result["error_files"];
+                    eprintln!("kvasir: could not read {count} files or directories in {root}");
+                }
+                Ok(_) => {}
+                Err(error) => eprintln!("kvasir: dropped {root} from the index: {error:#}"),
             }
         }
         store.resolve_cross_repo_deps()?;
@@ -102,13 +107,14 @@ fn index_repo(store: &Store, path: &str) -> Result<Value> {
     let root_path = root.to_string_lossy();
 
     let mut files = Vec::new();
-    walk(&root, &mut files);
+    let mut unreadable = Vec::new();
+    walk(&root, &mut files, &mut unreadable).with_context(|| format!("read {root_path}"))?;
 
     let existing = store.repo_files(&name)?;
     let mut manifests = RepoManifests::default();
     let mut seen = HashSet::new();
     let mut tasks = Vec::new();
-    let (mut indexed, mut skipped, mut deleted, mut errors) = (0, 0, 0, 0);
+    let (mut indexed, mut skipped, mut deleted, mut errors) = (0, 0, 0, unreadable.len());
     for path in files {
         let rel_path = path.strip_prefix(&root)?.to_string_lossy().into_owned();
         manifests.add(&path, &rel_path);
@@ -116,6 +122,8 @@ fn index_repo(store: &Store, path: &str) -> Result<Value> {
             continue;
         };
         let Ok(meta) = fs::metadata(&path) else {
+            seen.insert(rel_path);
+            errors += 1;
             continue;
         };
         if meta.len() > MAX_FILE_BYTES {
@@ -169,6 +177,10 @@ fn index_repo(store: &Store, path: &str) -> Result<Value> {
             }
         }
     }
+    for dir in &unreadable {
+        let kept = |path: &&String| root.join(path).starts_with(dir);
+        seen.extend(existing.keys().filter(kept).cloned());
+    }
     for rel_path in existing.keys().filter(|path| !seen.contains(*path)) {
         store.delete_file(&name, rel_path)?;
         deleted += 1;
@@ -187,16 +199,12 @@ fn index_repo(store: &Store, path: &str) -> Result<Value> {
 }
 
 /// Collect the files under `dir` in directory order, without following directory symlinks.
-fn walk(dir: &Path, files: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
+fn walk(dir: &Path, files: &mut Vec<PathBuf>, unreadable: &mut Vec<PathBuf>) -> Result<()> {
     let mut dirs = Vec::new();
-    for entry in entries.flatten() {
+    for entry in fs::read_dir(dir)? {
+        let entry = entry?;
         let path = entry.path();
-        let Ok(kind) = entry.file_type() else {
-            continue;
-        };
+        let kind = entry.file_type()?;
         if kind.is_dir() {
             if !SKIP_DIRS.iter().any(|skip| entry.file_name() == *skip) {
                 dirs.push(path);
@@ -206,8 +214,11 @@ fn walk(dir: &Path, files: &mut Vec<PathBuf>) {
         }
     }
     for dir in dirs {
-        walk(&dir, files);
+        if walk(&dir, files, unreadable).is_err() {
+            unreadable.push(dir);
+        }
     }
+    Ok(())
 }
 
 fn process(task: &Task) -> Outcome {
