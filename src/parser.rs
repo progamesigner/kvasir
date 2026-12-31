@@ -148,7 +148,7 @@ impl<'s> Extractor<'s> {
         Some((node, parent))
     }
 
-    fn go<'t>(&mut self, node: Node<'t>, _: Parent) -> Next<'t> {
+    fn go<'t>(&mut self, node: Node<'t>, parent: Parent) -> Next<'t> {
         let name = self.field(node, "name");
         match node.kind() {
             "function_declaration" => self.symbol(node, name, name, "function", &None),
@@ -164,13 +164,17 @@ impl<'s> Extractor<'s> {
                 let qualified = qualify(&receiver, ".", name);
                 self.symbol(node, name, &qualified, "method", &receiver);
             }
-            "type_spec" => {
+            "method_elem" => {
+                self.symbol(node, name, &qualify(&parent, ".", name), "method", &parent);
+            }
+            "type_spec" | "type_alias" => {
                 let kind = match node.child_by_field_name("type").map(|t| t.kind()) {
                     Some("struct_type") => "struct",
                     Some("interface_type") => "interface",
                     _ => "type",
                 };
                 self.symbol(node, name, name, kind, &None);
+                return Some((node, Some(name.into())));
             }
             "import_spec" => {
                 let path = self.field(node, "path").trim_matches('"');
@@ -184,13 +188,13 @@ impl<'s> Extractor<'s> {
             ),
             _ => {}
         }
-        Some((node, None))
+        Some((node, parent))
     }
 
     fn rust<'t>(&mut self, node: Node<'t>, parent: Parent) -> Next<'t> {
         let name = self.field(node, "name");
         match node.kind() {
-            "function_item" => {
+            "function_item" | "function_signature_item" => {
                 let kind = if parent.is_some() {
                     "method"
                 } else {
@@ -200,7 +204,10 @@ impl<'s> Extractor<'s> {
             }
             "struct_item" => self.symbol(node, name, name, "struct", &None),
             "enum_item" => self.symbol(node, name, name, "enum", &None),
-            "trait_item" => self.symbol(node, name, name, "trait", &None),
+            "trait_item" => {
+                self.symbol(node, name, name, "trait", &None);
+                return Some((node.child_by_field_name("body")?, Some(name.into())));
+            }
             "type_item" => self.symbol(node, name, name, "type", &None),
             "impl_item" => {
                 let full = self.field(node, "type");
@@ -237,6 +244,7 @@ impl<'s> Extractor<'s> {
                 return Some((body, Some(name.into())));
             }
             "interface_declaration" => self.symbol(node, name, name, "interface", &None),
+            "enum_declaration" => self.symbol(node, name, name, "enum", &None),
             "type_alias_declaration" => self.symbol(node, name, name, "type", &None),
             "function_declaration" => self.symbol(node, name, name, "function", &None),
             "method_definition" => {
@@ -360,18 +368,18 @@ mod tests {
             ),
             (
                 "go",
-                "import x \"e/x\"\ntype S struct{}\ntype I interface{}\nfunc (s *S) F() { x.G() }\nfunc (s *P[K, V]) M() {}\nfunc (Q[T]) N() { H[int](1); x.J[int](1) }",
-                "struct S, interface I, method S.F, method P.M, method Q.N | e/x | G, H, J",
+                "import x \"e/x\"\ntype S struct{}\ntype I interface{ E() }\ntype L = int\nfunc (s *S) F() { x.G() }\nfunc (s *P[K, V]) M() {}\nfunc (Q[T]) N() { H[int](1); x.J[int](1) }",
+                "struct S, interface I, method I.E, type L, method S.F, method P.M, method Q.N | e/x | G, H, J",
             ),
             (
                 "rust",
-                "use a::b;\ntrait T {}\nenum E {}\nimpl<X> T for S<X> { fn f() { b::g::<u8>() } }",
-                "trait T, enum E, method S::f | a::b | g",
+                "use a::b;\ntrait T { fn h(); }\nenum E {}\nimpl<X> T for S<X> { fn f() { b::g::<u8>() } }",
+                "trait T, method T::h, enum E, method S::f | a::b | g",
             ),
             (
                 "typescript",
-                "import x from 'y';\ntype U = 1;\nabstract class C { m() { x.g(new D()) } }",
-                "type U, class C, method C.m | y | g, D",
+                "import x from 'y';\ntype U = 1;\nenum E {}\nabstract class C { m() { x.g(new D()) } }",
+                "type U, enum E, class C, method C.m | y | g, D",
             ),
             (
                 "tsx",

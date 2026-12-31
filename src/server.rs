@@ -106,7 +106,7 @@ impl KvasirServer {
         self.list(|store| search(store, self.zoekt_url.as_deref(), &query))
     }
 
-    /// Find AST-extracted symbol definitions (function, method, class, struct, interface, trait, type).
+    /// Find AST-extracted symbol definitions (function, method, class, struct, enum, interface, trait, type).
     #[tool(output_schema = list_schema())]
     fn find_symbol(&self, Parameters(args): Parameters<FindSymbol>) -> CallToolResult {
         self.list(|store| {
