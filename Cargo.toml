@@ -1,6 +1,6 @@
 [package]
 name = "kvasir"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2024"
 description = "Cross-repo code AST indexer, dependency graph, and search MCP server"
 license = "Apache-2.0"
