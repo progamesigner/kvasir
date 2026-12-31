@@ -155,6 +155,9 @@ impl<'s> Extractor<'s> {
             "method_declaration" => {
                 let receiver = self
                     .field(node, "receiver")
+                    .split('[')
+                    .next()
+                    .unwrap_or_default()
                     .split(|c: char| !c.is_alphanumeric() && c != '_')
                     .rfind(|word| word.starts_with(|c: char| c.is_alphabetic() || c == '_'))
                     .map(Rc::from);
@@ -344,8 +347,8 @@ mod tests {
             ),
             (
                 "go",
-                "import x \"e/x\"\ntype S struct{}\ntype I interface{}\nfunc (s *S) F() { x.G() }",
-                "struct S, interface I, method S.F | e/x | G",
+                "import x \"e/x\"\ntype S struct{}\ntype I interface{}\nfunc (s *S) F() { x.G() }\nfunc (s *P[K, V]) M() {}\nfunc (Q[T]) N() {}",
+                "struct S, interface I, method S.F, method P.M, method Q.N | e/x | G",
             ),
             (
                 "rust",

@@ -11,7 +11,7 @@ use crate::manifest::{ManifestDep, RepoManifests};
 use crate::parser::ParsedFile;
 
 /// Raise this whenever schema.sql or the parser output changes; old indexes are then rebuilt.
-const SCHEMA_VERSION: i64 = 1;
+const SCHEMA_VERSION: i64 = 2;
 
 /// What the index knows about a file, used to skip unchanged ones.
 pub struct FileStamp {
