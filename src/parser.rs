@@ -261,12 +261,21 @@ impl<'s> Extractor<'s> {
                     self.symbol(node, name, name, "function", &None);
                 }
             }
-            "import_statement" => {
+            "import_statement" | "export_statement"
+                if node.child_by_field_name("source").is_some() =>
+            {
                 let target = self.field(node, "source").trim_matches(['"', '\'']);
                 self.import(node, target, "");
                 return None;
             }
             "call_expression" | "new_expression" => {
+                let arguments = node.child_by_field_name("arguments");
+                if self.field(node, "function") == "require"
+                    && let Some(arguments) = arguments.filter(|a| a.named_child_count() == 1)
+                    && let Some(target) = arguments.named_child(0).filter(|a| a.kind() == "string")
+                {
+                    self.import(node, self.text(target).trim_matches(['"', '\'']), "");
+                }
                 self.reference(node, &[("member_expression", "property")]);
             }
             _ => {}
@@ -386,7 +395,11 @@ mod tests {
                 "interface P {}\nconst V = () => <a>{g()}</a>;",
                 "interface P, function V |  | g",
             ),
-            ("javascript", "function f() { g() }", "function f |  | g"),
+            (
+                "javascript",
+                "export * from 'a';\nfunction f() { require( \"b\",); require(\"c\" + d) }",
+                "function f | a, b | require, require",
+            ),
         ];
         for (language, source, expected) in cases {
             let parsed = parse_source(language, source).unwrap();
