@@ -145,6 +145,8 @@ fn index_repo(store: &Store, path: &str) -> Result<Value> {
         });
     }
 
+    // With the default 2 MB, a large index writes the same pages many times.
+    store.conn.pragma_update(None, "cache_size", -65536)?;
     store.upsert_repo(&name, &root_path, &manifests)?;
     for batch in tasks.chunks(BATCH_FILES) {
         let outcomes: Vec<Outcome> = batch.par_iter().map(process).collect();
