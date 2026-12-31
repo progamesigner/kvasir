@@ -3,4 +3,3 @@
 *.db
 *.db-wal
 *.db-shm
-!docs/raw/**/*.log
