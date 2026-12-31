@@ -77,12 +77,10 @@ pub fn open_index(path: &Path) -> Result<Store> {
 pub fn index_many(store: &Store, paths: &[String]) -> Result<Value> {
     let start = Instant::now();
     let mut repos = Vec::new();
+    let tx = Transaction::new_unchecked(&store.conn, TransactionBehavior::Immediate)?;
     for path in paths {
-        let tx = store.conn.unchecked_transaction()?;
         repos.push(index_repo(store, path)?);
-        tx.commit()?;
     }
-    let tx = store.conn.unchecked_transaction()?;
     let linked = store.resolve_cross_repo_deps()?;
     tx.commit()?;
     Ok(json!({

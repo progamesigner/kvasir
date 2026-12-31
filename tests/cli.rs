@@ -113,6 +113,13 @@ fn links_repos_through_manifests_and_imports() {
         &["graph", "--repo", "app", "--include-external"],
     );
     assert_eq!(graph["dependencies"], json!(["lib", "requests"]));
+
+    let failed = kvasir(dir.path())
+        .args(["index", "app", "missing"])
+        .output();
+    assert!(!failed.unwrap().status.success());
+    let graph = run(dir.path(), &["graph"]);
+    assert_eq!(graph["edges"].as_array().unwrap().len(), 2);
 }
 
 #[test]
