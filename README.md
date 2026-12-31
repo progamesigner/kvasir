@@ -10,7 +10,7 @@ Kvasir indexes the source code of several local repositories and answers questio
 ## Usage
 
 ```bash
-cargo install --path .
+cargo install --path . # or download a binary from the latest release
 
 kvasir index ~/src/project-a ~/src/project-b
 kvasir stats
@@ -21,6 +21,11 @@ kvasir graph
 # MCP server over stdio
 kvasir serve
 ```
+
+- A repository is named after its directory, so two directories with the same name cannot both be indexed.
+- After editing files, run `kvasir index` again to update the index.
+- Files over 1 MiB and dependency, cache and output directories such as `node_modules`, `vendor`, `target` and `dist` are skipped.
+- Calls inside Rust macro arguments, such as `println!("{}", f())`, are not recorded.
 
 ## MCP tools
 
