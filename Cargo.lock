@@ -850,6 +850,7 @@ dependencies = [
  "clap",
  "fancy-regex",
  "rayon",
+ "regex-syntax",
  "rmcp",
  "rusqlite",
  "schemars",

@@ -12,6 +12,7 @@ base64 = "0.23"
 clap = { version = "4.6", features = ["derive"] }
 fancy-regex = "0.22"
 rayon = "1.12"
+regex-syntax = "0.8"
 rmcp = { version = "3.17", features = ["server", "transport-io"] }
 rusqlite = { version = "0.44", features = ["bundled"] }
 schemars = "1.2"
