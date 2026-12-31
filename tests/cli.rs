@@ -120,6 +120,14 @@ fn links_repos_through_manifests_and_imports() {
     assert!(!failed.unwrap().status.success());
     let graph = run(dir.path(), &["graph"]);
     assert_eq!(graph["edges"].as_array().unwrap().len(), 2);
+
+    fs::rename(dir.path().join("lib"), dir.path().join("moved")).unwrap();
+    run(dir.path(), &["index", "moved"]);
+    for args in [["symbol", "Box"], ["search", "class Box"]] {
+        let found = run(dir.path(), &args);
+        assert_eq!(found.as_array().unwrap().len(), 1);
+        assert_eq!(found[0]["repo"], "moved");
+    }
 }
 
 #[test]

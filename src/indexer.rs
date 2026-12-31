@@ -78,6 +78,7 @@ pub fn index_many(store: &Store, paths: &[String]) -> Result<Value> {
     let start = Instant::now();
     let mut repos = Vec::new();
     let tx = Transaction::new_unchecked(&store.conn, TransactionBehavior::Immediate)?;
+    store.delete_missing_repos()?;
     for path in paths {
         repos.push(index_repo(store, path)?);
     }

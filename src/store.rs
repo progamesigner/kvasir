@@ -98,6 +98,29 @@ impl Store {
         Ok(())
     }
 
+    pub fn delete_missing_repos(&self) -> Result<()> {
+        let mut stmt = self.conn.prepare("SELECT name, root_path FROM repos")?;
+        let repos: Vec<(String, String)> = stmt
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        for (name, root) in repos {
+            if matches!(std::fs::exists(root), Ok(false)) {
+                for sql in [
+                    "DELETE FROM file_fts WHERE rowid IN (SELECT id FROM files WHERE repo = ?)",
+                    "DELETE FROM files WHERE repo = ?",
+                    "DELETE FROM symbols WHERE repo = ?",
+                    "DELETE FROM imports WHERE repo = ?",
+                    "DELETE FROM symbol_refs WHERE repo = ?",
+                    "DELETE FROM repo_deps WHERE source_repo = ?",
+                    "DELETE FROM repos WHERE name = ?",
+                ] {
+                    self.conn.execute(sql, [&name])?;
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub fn repo_files(&self, repo: &str) -> Result<HashMap<String, FileStamp>> {
         let mut stmt = self
             .conn
