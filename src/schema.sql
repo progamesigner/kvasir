@@ -79,9 +79,6 @@ CREATE TABLE repo_deps (
 
 CREATE INDEX idx_symbols_name ON symbols(name);
 CREATE INDEX idx_symbols_repo_path ON symbols(repo, rel_path);
-CREATE INDEX idx_symbols_kind ON symbols(kind);
 CREATE INDEX idx_imports_repo_path ON imports(repo, rel_path);
-CREATE INDEX idx_imports_target ON imports(target);
 CREATE INDEX idx_refs_symbol ON symbol_refs(symbol_name);
 CREATE INDEX idx_refs_repo_path ON symbol_refs(repo, rel_path);
-CREATE INDEX idx_repo_deps_target ON repo_deps(target_repo);
