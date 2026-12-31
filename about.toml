@@ -1,0 +1,54 @@
+targets = ["x86_64-unknown-linux-gnu", "aarch64-apple-darwin"]
+accepted = ["Apache-2.0","MIT","BSD-3-Clause","ISC","Zlib","Unicode-3.0","CDLA-Permissive-2.0","Unicode-DFS-2016","blessing"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+max-depth = 1
+
+[libsqlite3-sys.clarify]
+license = "MIT AND blessing"
+
+[[libsqlite3-sys.clarify.files]]
+path = "LICENSE"
+license = "MIT"
+checksum = "c10c1f27337546471e5f7e4e97fdd398b35b9d4e126115dcd22de8d8e65abf6f"
+
+[[libsqlite3-sys.clarify.files]]
+path = "sqlite3/sqlite3.c"
+license = "blessing"
+start = "** The author disclaims copyright"
+end = "never taking more than you give."
+checksum = "6be8b58249cfc9269b58f8ebf25f470f0354b105247713702b95bfcba28781d1"
+
+[tree-sitter.clarify]
+license = "MIT AND Unicode-DFS-2016"
+
+[[tree-sitter.clarify.files]]
+path = "LICENSE"
+license = "MIT"
+checksum = "c5cfb43042b6b72045f4ba997834d0a7786d2793d91680868b5815b39f14fc78"
+
+[[tree-sitter.clarify.files]]
+path = "src/unicode/LICENSE"
+license = "Unicode-DFS-2016"
+checksum = "6a18c5fac70d7860b57f5b72b4e2c9a1ba6b3d2741eef7ff9767c5379364f10d"
+
+[tree-sitter-typescript.clarify]
+license = "MIT"
+
+[[tree-sitter-typescript.clarify.git]]
+path = "LICENSE"
+checksum = "49bf33cf78ef5897e4e161ce1517df7de1ae5042a65b6bcfd44401e0fc606559"
+
+[aws-lc-rs.clarify]
+license = "ISC AND (Apache-2.0 OR ISC)"
+
+[[aws-lc-rs.clarify.files]]
+path = "LICENSE"
+checksum = "b50b376e7d24a0598488b730c3034ffcd0b58dd36c0913a24b9903a3cfd04bf7"
+
+[aws-lc-sys.clarify]
+license = "ISC AND (Apache-2.0 OR ISC) AND Apache-2.0 AND MIT AND BSD-3-Clause AND (Apache-2.0 OR ISC OR MIT) AND (Apache-2.0 OR ISC OR MIT-0)"
+
+[[aws-lc-sys.clarify.files]]
+path = "LICENSE"
+checksum = "728536b4160e051f86d7c9c388f704866b3d512cd7df97ac3516c65279523c4e"

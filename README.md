@@ -52,6 +52,6 @@ When a new version of Kvasir changes the index format, it rebuilds the index fro
 
 ## License
 
-Kvasir's code and documentation are licensed under the [Apache License 2.0](LICENSE). Third-party components keep their own licenses.
+Kvasir's code and documentation are licensed under the [Apache License 2.0](LICENSE). Third-party licenses are in the `kvasir_<tag>_licenses.tar.gz` release asset.
 
 Copyright (c) 2026 Yang Sheng Han
