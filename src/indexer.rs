@@ -22,7 +22,6 @@ const SKIP_DIRS: &[&str] = &[
     "node_modules",
     "target",
     "dist",
-    "build",
     "__pycache__",
     ".pytest_cache",
     ".ruff_cache",
@@ -30,7 +29,6 @@ const SKIP_DIRS: &[&str] = &[
     ".next",
     ".nuxt",
     "vendor",
-    "coverage",
     ".cache",
 ];
 const MAX_FILE_BYTES: u64 = 1024 * 1024;
