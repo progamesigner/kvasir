@@ -1,11 +1,11 @@
-use std::collections::HashSet;
+use std::collections::BTreeSet;
 use std::time::Duration;
 
 use anyhow::Result;
 use base64::Engine;
 use base64::prelude::BASE64_STANDARD;
 use fancy_regex::{Regex, RegexBuilder};
-use regex_syntax::hir::{Hir, HirKind, Look};
+use regex_syntax::hir::{Hir, HirKind};
 use serde_json::{Value, json};
 
 use crate::store::Store;
@@ -86,8 +86,8 @@ fn search_sqlite(store: &Store, query: &SearchQuery) -> Result<Vec<Value>> {
         .case_insensitive(!query.case_sensitive)
         .build()?;
 
-    let tokens = fts_tokens(query.query, query.regex);
-    let filter = if tokens.is_empty() {
+    let trigrams = fts_filter(&source);
+    let filter = if trigrams.is_empty() {
         "?3 = ''"
     } else {
         "file_fts MATCH ?3"
@@ -96,7 +96,7 @@ fn search_sqlite(store: &Store, query: &SearchQuery) -> Result<Vec<Value>> {
         "SELECT repo, rel_path, language, content FROM file_fts
          WHERE (?1 IS NULL OR repo = ?1) AND (?2 IS NULL OR language = ?2) AND {filter}"
     ))?;
-    let mut rows = stmt.query((query.repo, query.language, tokens))?;
+    let mut rows = stmt.query((query.repo, query.language, trigrams))?;
 
     let mut hits = Vec::new();
     while let Some(row) = rows.next()? {
@@ -148,62 +148,49 @@ fn escape(literal: &str) -> String {
         .collect()
 }
 
-/// An FTS5 expression that narrows the candidate files, or "" when the query has no usable words.
-fn fts_tokens(query: &str, regex: bool) -> String {
-    let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
-    let mut text = String::from(query);
-    let words: Vec<&str> = if regex {
-        text = required_text(query);
-        text.split(|c: char| c.is_ascii() && !is_word(c))
-            .filter(|word| !word.is_empty() && word.chars().all(is_word))
-            .collect()
-    } else {
-        text.split(|c: char| !is_word(c))
-            .filter(|word| word.len() >= 3)
-            .collect()
-    };
-    let mut seen = HashSet::new();
-    let tokens: Vec<String> = words
-        .into_iter()
-        .filter(|word| seen.insert(*word))
-        .take(5)
-        .map(|word| format!("\"{word}\""))
-        .collect();
-    tokens.join(" AND ")
-}
-
-/// Stands for text that differs between matches; not ASCII, so it rules out the word it touches.
-const UNKNOWN: char = char::REPLACEMENT_CHARACTER;
-
-/// The text every match contains, with a space for each word boundary.
-fn required_text(pattern: &str) -> String {
-    let mut text = String::from(UNKNOWN);
+/// An FTS5 expression that narrows the candidate files, or "" when every file is a candidate.
+fn fts_filter(pattern: &str) -> String {
+    // The two regex parsers disagree on which spaces the x flag ignores.
+    let mut groups = pattern.split("(?").skip(1);
+    if groups.any(|flags| {
+        flags
+            .trim_start_matches(['i', 'm', 's', 'u', 'U', 'R', '-'])
+            .starts_with('x')
+    }) {
+        return String::new();
+    }
+    let mut text = String::new();
     // Look-around and backreferences are errors here, which leaves the pattern unfiltered.
     if let Ok(hir) = regex_syntax::parse(pattern) {
         push_required(&hir, &mut text);
     }
-    text.push(UNKNOWN);
-    text
+    // FTS5 and the regex engine disagree on the case of some non-ASCII letters.
+    let cased = |c: char| !c.is_ascii() && (c.is_lowercase() || c.is_uppercase());
+    let chars: Vec<char> = text.chars().collect();
+    let trigrams: BTreeSet<String> = chars
+        .windows(3)
+        .filter(|trigram| !trigram.iter().any(|c| *c == UNKNOWN || cased(*c)))
+        .map(|trigram| format!("\"{}\"", String::from_iter(trigram).replace('"', "\"\"")))
+        .collect();
+    Vec::from_iter(trigrams).join(" AND ")
 }
 
+/// Stands for text that differs between matches; the index holds no NUL.
+const UNKNOWN: char = '\0';
+
+/// Append the text every match contains.
 fn push_required(hir: &Hir, text: &mut String) {
     match hir.kind() {
-        HirKind::Empty => {}
+        HirKind::Empty | HirKind::Look(_) => {}
         HirKind::Literal(literal) => text.push_str(&String::from_utf8_lossy(&literal.0)),
         HirKind::Capture(group) => push_required(&group.sub, text),
         HirKind::Concat(parts) => parts.iter().for_each(|part| push_required(part, text)),
-        // A match is within one line, so its start and end are word boundaries too.
-        HirKind::Look(
-            Look::Start | Look::End | Look::StartLF | Look::EndLF | Look::WordUnicode,
-        ) => text.push(' '),
         _ => text.push(UNKNOWN),
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use std::collections::BTreeSet;
-
     use super::*;
     use crate::parser::ParsedFile;
     use crate::store::FileStamp;
@@ -270,6 +257,8 @@ mod tests {
             "{0}",
             "?",
             "(foo)",
+            "(?x)foo\u{a0}Bar",
+            "აბგ",
             "(?i)",
             "(?-u:\\b)",
             "^",
@@ -281,7 +270,7 @@ mod tests {
         let sides = [
             "", " ", "-", "_", "x", "A", "7", "é", "²", "\u{301}", "\u{e000}", "k",
         ];
-        let mut lines: Vec<String> = ["ſ", "\u{212a}", "Foo Bar", "foo-BAR"]
+        let mut lines: Vec<String> = ["ſ", "\u{212a}", "Foo Bar", "foo-BAR", "foo\u{a0}Bar", "ᲐᲑᲒ"]
             .map(Into::into)
             .into();
         for word in ["foo", "Bar", "k"] {
@@ -301,7 +290,7 @@ mod tests {
                 .flat_map(|p| atoms.map(|a| format!("{p}{a}")))
                 .collect();
             for pattern in &patterns {
-                if fts_tokens(pattern, true).is_empty() {
+                if fts_filter(pattern).is_empty() {
                     continue;
                 }
                 for case_sensitive in [false, true] {
@@ -318,12 +307,13 @@ mod tests {
             }
         }
         assert!(filtered > 100, "the filter was used only {filtered} times");
-        for (pattern, words) in [
+        for (pattern, trigrams) in [
             (r"\bfoo\b", r#""foo""#),
-            (r"^import (\w+) from ", r#""import" AND "from""#),
-            (r"Raft\w+", ""),
+            (r"^use (\w+)::x", r#""::x" AND "se " AND "use""#),
+            (r"Raft\w+", r#""Raf" AND "aft""#),
+            ("naïve", ""),
         ] {
-            assert_eq!(fts_tokens(pattern, true), words, "{pattern}");
+            assert_eq!(fts_filter(pattern), trigrams, "{pattern}");
         }
     }
 }

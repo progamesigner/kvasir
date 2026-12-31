@@ -116,6 +116,7 @@ fn links_repos_through_manifests_and_imports() {
     let dir = two_repos();
     let result = run(dir.path(), &["index", "lib", "app"]);
     assert_eq!(result["cross_repo_edges_linked"], 2);
+    assert_eq!(run(dir.path(), &["search", "y_li"])[0]["line"], 1);
     // Re-indexing one repo must not count the other's import edges twice.
     let result = run(dir.path(), &["index", "lib"]);
     assert_eq!(result["cross_repo_edges_linked"], 2);

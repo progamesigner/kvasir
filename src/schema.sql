@@ -26,13 +26,13 @@ CREATE TABLE files (
 );
 
 -- rowid is files.id: deleting by the UNINDEXED columns would scan the whole table.
--- Word characters must stay within the regex \w, or \b would not end an indexed word.
 CREATE VIRTUAL TABLE file_fts USING fts5(
     repo UNINDEXED,
     rel_path UNINDEXED,
     language UNINDEXED,
     content,
-    tokenize = "unicode61 categories 'L* Nd Nl' tokenchars '_'"
+    tokenize = 'trigram',
+    detail = none
 );
 
 CREATE TABLE symbols (

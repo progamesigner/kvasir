@@ -234,7 +234,8 @@ fn process(task: &Task) -> Outcome {
     if task.previous_sha256.as_ref() == Some(&stamp.sha256) {
         return Outcome::SameContent(stamp);
     }
-    let content = String::from_utf8_lossy(&raw).into_owned();
+    // FTS5 stops reading at a NUL.
+    let content = String::from_utf8_lossy(&raw).replace('\0', " ");
     match parse_source(task.language, &content) {
         Ok(parsed) => Outcome::Parsed(stamp, content, parsed),
         Err(_) => Outcome::Failed,
