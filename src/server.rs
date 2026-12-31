@@ -97,7 +97,7 @@ impl KvasirServer {
     /// Incrementally index one or more local repository directories and update cross-repo links.
     #[tool(output_schema = object_schema())]
     fn index_repos(&self, Parameters(args): Parameters<IndexRepos>) -> CallToolResult {
-        self.object(|store| index_many(store, &args.paths, 1))
+        self.object(|store| index_many(store, &args.paths))
     }
 
     /// Search code across indexed repositories using Zoekt (if configured) or SQLite FTS5 + regex.

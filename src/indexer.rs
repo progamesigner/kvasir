@@ -62,10 +62,9 @@ pub fn open_index(path: &Path) -> Result<Store> {
     let tx = Transaction::new_unchecked(&store.conn, TransactionBehavior::Immediate)?;
     // Another process may have rebuilt it while this one waited for the lock.
     if !store.is_current()? {
-        let workers = std::thread::available_parallelism()?.get();
         for root in store.reset()? {
             eprintln!("kvasir: index schema changed, rebuilding {root}");
-            if let Err(error) = index_repo(&store, &root, workers) {
+            if let Err(error) = index_repo(&store, &root) {
                 eprintln!("kvasir: dropped {root} from the index: {error:#}");
             }
         }
@@ -75,13 +74,12 @@ pub fn open_index(path: &Path) -> Result<Store> {
     Ok(store)
 }
 
-pub fn index_many(store: &Store, paths: &[String], workers: usize) -> Result<Value> {
+pub fn index_many(store: &Store, paths: &[String]) -> Result<Value> {
     let start = Instant::now();
-    let workers = workers.max(1);
     let mut repos = Vec::new();
     for path in paths {
         let tx = store.conn.unchecked_transaction()?;
-        repos.push(index_repo(store, path, workers)?);
+        repos.push(index_repo(store, path)?);
         tx.commit()?;
     }
     let tx = store.conn.unchecked_transaction()?;
@@ -90,12 +88,11 @@ pub fn index_many(store: &Store, paths: &[String], workers: usize) -> Result<Val
     Ok(json!({
         "repos": repos,
         "cross_repo_edges_linked": linked,
-        "workers": workers,
         "total_elapsed_ms": elapsed_ms(start),
     }))
 }
 
-fn index_repo(store: &Store, path: &str, workers: usize) -> Result<Value> {
+fn index_repo(store: &Store, path: &str) -> Result<Value> {
     let start = Instant::now();
     let root = fs::canonicalize(path)
         .with_context(|| format!("Repository path does not exist: {path}"))?;
@@ -144,11 +141,8 @@ fn index_repo(store: &Store, path: &str, workers: usize) -> Result<Value> {
     }
 
     store.upsert_repo(&name, &root_path, &manifests)?;
-    let pool = rayon::ThreadPoolBuilder::new()
-        .num_threads(workers)
-        .build()?;
     for batch in tasks.chunks(BATCH_FILES) {
-        let outcomes: Vec<Outcome> = pool.install(|| batch.par_iter().map(process).collect());
+        let outcomes: Vec<Outcome> = batch.par_iter().map(process).collect();
         for (task, outcome) in batch.iter().zip(outcomes) {
             match outcome {
                 Outcome::Parsed(stamp, content, parsed) => {

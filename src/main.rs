@@ -36,9 +36,6 @@ enum Command {
         /// Repository paths to index
         #[arg(required = true)]
         paths: Vec<String>,
-        /// Parser threads (default: one per CPU)
-        #[arg(long)]
-        workers: Option<usize>,
     },
     /// Show indexed repository statistics
     Stats,
@@ -96,11 +93,7 @@ fn main() -> Result<()> {
 
     let output: Value = match cli.command {
         Command::Serve => return server::serve(store, zoekt_url),
-        Command::Index { paths, workers } => {
-            let workers =
-                workers.map_or_else(|| std::thread::available_parallelism().map(Into::into), Ok)?;
-            indexer::index_many(&store, &paths, workers)?
-        }
+        Command::Index { paths } => indexer::index_many(&store, &paths)?,
         Command::Stats => store.list_repos()?.into(),
         Command::Search {
             query,
