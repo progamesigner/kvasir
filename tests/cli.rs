@@ -91,6 +91,10 @@ fn indexes_only_what_changed() {
         run(dir.path(), &["symbol", "renamed"])[0]["rel_path"],
         "b.py"
     );
+
+    write(dir.path(), "app/b.py", "\0binary");
+    assert_eq!(counts(&run(dir.path(), &["index", "app"])), [0, 0, 1, 0]);
+    assert_eq!(run(dir.path(), &["symbol", "renamed"]), json!([]));
 }
 
 #[test]

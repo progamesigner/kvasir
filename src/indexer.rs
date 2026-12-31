@@ -169,7 +169,9 @@ fn index_repo(store: &Store, path: &str, workers: usize) -> Result<Value> {
                     store.touch_file(&name, &task.rel_path, &stamp)?;
                     skipped += 1;
                 }
-                Outcome::Binary => {}
+                Outcome::Binary => {
+                    seen.remove(&task.rel_path);
+                }
                 Outcome::Failed => errors += 1,
             }
         }
