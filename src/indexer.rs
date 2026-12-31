@@ -198,7 +198,7 @@ fn index_repo(store: &Store, path: &str) -> Result<Value> {
     }))
 }
 
-/// Collect the files under `dir` in directory order, without following directory symlinks.
+/// Collect the files under `dir` in directory order, without following symlinks.
 fn walk(dir: &Path, files: &mut Vec<PathBuf>, unreadable: &mut Vec<PathBuf>) -> Result<()> {
     let mut dirs = Vec::new();
     for entry in fs::read_dir(dir)? {
@@ -209,7 +209,7 @@ fn walk(dir: &Path, files: &mut Vec<PathBuf>, unreadable: &mut Vec<PathBuf>) -> 
             if !SKIP_DIRS.iter().any(|skip| entry.file_name() == *skip) {
                 dirs.push(path);
             }
-        } else if !kind.is_symlink() || path.is_file() {
+        } else if kind.is_file() {
             files.push(path);
         }
     }

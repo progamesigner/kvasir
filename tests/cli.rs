@@ -79,6 +79,7 @@ fn indexes_only_what_changed() {
     };
     write(dir.path(), "app/c.py", "def gone(): pass\n");
     write(dir.path(), "app/node_modules/d.js", "skipped()\n");
+    std::os::unix::fs::symlink("c.py", dir.path().join("app/link.py")).unwrap();
     assert_eq!(counts(&run(dir.path(), &["index", "app"])), [2, 0, 0, 0]);
 
     fs::remove_file(dir.path().join("app/c.py")).unwrap();
