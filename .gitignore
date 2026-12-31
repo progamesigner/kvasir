@@ -1,13 +1,6 @@
 .worktrees/
-.venv/
-__pycache__/
-*.py[cod]
+/target
 *.db
 *.db-wal
 *.db-shm
-.pytest_cache/
-.ruff_cache/
-dist/
-build/
-*.egg-info/
 !docs/raw/**/*.log

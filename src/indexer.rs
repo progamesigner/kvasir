@@ -1,0 +1,246 @@
+use std::collections::HashSet;
+use std::fs;
+use std::os::unix::fs::MetadataExt;
+use std::path::{Path, PathBuf};
+use std::time::Instant;
+
+use anyhow::{Context, Result, bail};
+use rayon::prelude::*;
+use rusqlite::{Transaction, TransactionBehavior};
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+
+use crate::manifest::RepoManifests;
+use crate::parser::{ParsedFile, detect_language, parse_source};
+use crate::store::{FileStamp, Store};
+
+const SKIP_DIRS: &[&str] = &[
+    ".git",
+    ".worktrees",
+    ".venv",
+    "venv",
+    "node_modules",
+    "target",
+    "dist",
+    "build",
+    "__pycache__",
+    ".pytest_cache",
+    ".ruff_cache",
+    ".mypy_cache",
+    ".next",
+    ".nuxt",
+    "vendor",
+    "coverage",
+    ".cache",
+];
+const MAX_FILE_BYTES: u64 = 1024 * 1024;
+/// Files parsed before each round of inserts, which bounds the source text held in memory.
+const BATCH_FILES: usize = 256;
+
+struct Task {
+    path: PathBuf,
+    rel_path: String,
+    language: &'static str,
+    size_bytes: i64,
+    mtime_ns: i64,
+    previous_sha256: Option<String>,
+}
+
+enum Outcome {
+    Parsed(FileStamp, String, ParsedFile),
+    SameContent(FileStamp),
+    Binary,
+    Failed,
+}
+
+/// Open the index, rebuilding it from its recorded repos when the schema version differs.
+pub fn open_index(path: &Path) -> Result<Store> {
+    let store = Store::connect(path)?;
+    if store.is_current()? {
+        return Ok(store);
+    }
+    let tx = Transaction::new_unchecked(&store.conn, TransactionBehavior::Immediate)?;
+    // Another process may have rebuilt it while this one waited for the lock.
+    if !store.is_current()? {
+        let workers = std::thread::available_parallelism()?.get();
+        for root in store.reset()? {
+            eprintln!("kvasir: index schema changed, rebuilding {root}");
+            if let Err(error) = index_repo(&store, &root, workers) {
+                eprintln!("kvasir: dropped {root} from the index: {error:#}");
+            }
+        }
+        store.resolve_cross_repo_deps()?;
+    }
+    tx.commit()?;
+    Ok(store)
+}
+
+pub fn index_many(store: &Store, paths: &[String], workers: usize) -> Result<Value> {
+    let start = Instant::now();
+    let workers = workers.max(1);
+    let mut repos = Vec::new();
+    for path in paths {
+        let tx = store.conn.unchecked_transaction()?;
+        repos.push(index_repo(store, path, workers)?);
+        tx.commit()?;
+    }
+    let tx = store.conn.unchecked_transaction()?;
+    let linked = store.resolve_cross_repo_deps()?;
+    tx.commit()?;
+    Ok(json!({
+        "repos": repos,
+        "cross_repo_edges_linked": linked,
+        "workers": workers,
+        "total_elapsed_ms": elapsed_ms(start),
+    }))
+}
+
+fn index_repo(store: &Store, path: &str, workers: usize) -> Result<Value> {
+    let start = Instant::now();
+    let root = fs::canonicalize(path)
+        .with_context(|| format!("Repository path does not exist: {path}"))?;
+    if !root.is_dir() {
+        bail!("Repository path is not a directory: {path}");
+    }
+    let name = root.file_name().unwrap_or_default().to_string_lossy();
+    let root_path = root.to_string_lossy();
+
+    let mut files = Vec::new();
+    walk(&root, &mut files);
+
+    let existing = store.repo_files(&name)?;
+    let mut manifests = RepoManifests::default();
+    let mut seen = HashSet::new();
+    let mut tasks = Vec::new();
+    let (mut indexed, mut skipped, mut deleted, mut errors) = (0, 0, 0, 0);
+    for path in files {
+        let rel_path = path.strip_prefix(&root)?.to_string_lossy().into_owned();
+        manifests.add(&path, &rel_path);
+        let Some(language) = detect_language(&path) else {
+            continue;
+        };
+        let Ok(meta) = fs::metadata(&path) else {
+            continue;
+        };
+        if meta.len() > MAX_FILE_BYTES {
+            continue;
+        }
+        seen.insert(rel_path.clone());
+        let size_bytes = meta.len() as i64;
+        let mtime_ns = meta.mtime() * 1_000_000_000 + meta.mtime_nsec();
+        let previous = existing.get(&rel_path);
+        if previous.is_some_and(|p| p.mtime_ns == mtime_ns && p.size_bytes == size_bytes) {
+            skipped += 1;
+            continue;
+        }
+        tasks.push(Task {
+            path,
+            rel_path,
+            language,
+            size_bytes,
+            mtime_ns,
+            previous_sha256: previous.map(|p| p.sha256.clone()),
+        });
+    }
+
+    store.upsert_repo(&name, &root_path, &manifests)?;
+    let pool = rayon::ThreadPoolBuilder::new()
+        .num_threads(workers)
+        .build()?;
+    for batch in tasks.chunks(BATCH_FILES) {
+        let outcomes: Vec<Outcome> = pool.install(|| batch.par_iter().map(process).collect());
+        for (task, outcome) in batch.iter().zip(outcomes) {
+            match outcome {
+                Outcome::Parsed(stamp, content, parsed) => {
+                    if task.previous_sha256.is_some() {
+                        store.delete_file(&name, &task.rel_path)?;
+                    }
+                    store.insert_file(
+                        &name,
+                        &task.rel_path,
+                        task.language,
+                        &stamp,
+                        &content,
+                        &parsed,
+                    )?;
+                    indexed += 1;
+                }
+                Outcome::SameContent(stamp) => {
+                    store.touch_file(&name, &task.rel_path, &stamp)?;
+                    skipped += 1;
+                }
+                Outcome::Binary => {}
+                Outcome::Failed => errors += 1,
+            }
+        }
+    }
+    for rel_path in existing.keys().filter(|path| !seen.contains(*path)) {
+        store.delete_file(&name, rel_path)?;
+        deleted += 1;
+    }
+
+    Ok(json!({
+        "repo": name,
+        "root_path": root_path,
+        "indexed_files": indexed,
+        "skipped_files": skipped,
+        "deleted_files": deleted,
+        "error_files": errors,
+        "packages": manifests.package_names,
+        "elapsed_ms": elapsed_ms(start),
+    }))
+}
+
+/// Collect the files under `dir` in directory order, without following directory symlinks.
+fn walk(dir: &Path, files: &mut Vec<PathBuf>) {
+    let Ok(entries) = fs::read_dir(dir) else {
+        return;
+    };
+    let mut dirs = Vec::new();
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let Ok(kind) = entry.file_type() else {
+            continue;
+        };
+        if kind.is_dir() {
+            if !SKIP_DIRS.iter().any(|skip| entry.file_name() == *skip) {
+                dirs.push(path);
+            }
+        } else if !kind.is_symlink() || path.is_file() {
+            files.push(path);
+        }
+    }
+    for dir in dirs {
+        walk(&dir, files);
+    }
+}
+
+fn process(task: &Task) -> Outcome {
+    let Ok(raw) = fs::read(&task.path) else {
+        return Outcome::Failed;
+    };
+    if raw.iter().take(4096).any(|byte| *byte == 0) {
+        return Outcome::Binary;
+    }
+    let stamp = FileStamp {
+        mtime_ns: task.mtime_ns,
+        size_bytes: task.size_bytes,
+        sha256: hex(&Sha256::digest(&raw)),
+    };
+    if task.previous_sha256.as_ref() == Some(&stamp.sha256) {
+        return Outcome::SameContent(stamp);
+    }
+    let content = String::from_utf8_lossy(&raw).into_owned();
+    match parse_source(task.language, &content) {
+        Ok(parsed) => Outcome::Parsed(stamp, content, parsed),
+        Err(_) => Outcome::Failed,
+    }
+}
+
+fn hex(bytes: &[u8]) -> String {
+    bytes.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+fn elapsed_ms(start: Instant) -> f64 {
+    (start.elapsed().as_secs_f64() * 100_000.0).round() / 100.0
+}
