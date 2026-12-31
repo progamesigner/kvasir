@@ -1,6 +1,6 @@
 use std::sync::{Mutex, PoisonError};
 
-use anyhow::Result;
+use anyhow::{Result, ensure};
 use rmcp::handler::server::wrapper::Parameters;
 use rmcp::model::{CallToolResult, ContentBlock, JsonObject};
 use rmcp::{ServiceExt, tool, tool_handler, tool_router};
@@ -177,7 +177,12 @@ impl KvasirServer {
         render: impl FnOnce(T) -> (Vec<ContentBlock>, Value),
     ) -> CallToolResult {
         let store = self.store.lock().unwrap_or_else(PoisonError::into_inner);
-        match run(&store) {
+        let result = run(&store);
+        let result = store.is_current().and_then(|current| {
+            ensure!(current, "another version rebuilt the index; restart kvasir");
+            result
+        });
+        match result {
             Ok(output) => {
                 let (content, structured) = render(output);
                 let mut result = CallToolResult::success(content);

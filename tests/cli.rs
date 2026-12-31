@@ -320,6 +320,11 @@ fn serves_mcp_over_stdio() {
     );
     assert_eq!(failure["isError"], true);
 
+    let db = rusqlite::Connection::open(dir.path().join("index.db")).unwrap();
+    db.pragma_update(None, "user_version", 0).unwrap();
+    let stale = call("tools/call", json!({"name": "list_repos"}));
+    assert_eq!(stale["isError"], true);
+
     drop(stdin);
     assert!(server.wait().unwrap().success());
 }
