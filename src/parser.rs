@@ -177,7 +177,11 @@ impl<'s> Extractor<'s> {
                 self.import(node, path.trim_matches('`'), name);
                 return None;
             }
-            "call_expression" => self.reference(node, &[("selector_expression", "field")]),
+            // Go parses `f[T](x)` with one argument as a conversion to a generic type.
+            "call_expression" | "type_conversion_expression" => self.reference(
+                node,
+                &[("selector_expression", "field"), ("qualified_type", "name")],
+            ),
             _ => {}
         }
         Some((node, None))
@@ -254,7 +258,9 @@ impl<'s> Extractor<'s> {
                 self.import(node, target, "");
                 return None;
             }
-            "call_expression" => self.reference(node, &[("member_expression", "property")]),
+            "call_expression" | "new_expression" => {
+                self.reference(node, &[("member_expression", "property")]);
+            }
             _ => {}
         }
         Some((node, parent))
@@ -303,11 +309,18 @@ impl<'s> Extractor<'s> {
     }
 
     /// Record a call; `members` maps each member-access node kind to the field holding the name.
-    fn reference(&mut self, node: Node, members: &[(&str, &str)]) {
-        let Some(func) = node.child_by_field_name("function") else {
+    fn reference<'t>(&mut self, node: Node<'t>, members: &[(&str, &str)]) {
+        let callee = |node: Node<'t>| {
+            let fields = ["function", "constructor", "type"];
+            fields.iter().find_map(|f| node.child_by_field_name(f))
+        };
+        let Some(mut func) = callee(node) else {
             return;
         };
-        let name = if func.kind() == "identifier" {
+        if matches!(func.kind(), "generic_function" | "generic_type") {
+            func = callee(func).unwrap_or(func);
+        }
+        let name = if matches!(func.kind(), "identifier" | "type_identifier") {
             self.text(func)
         } else if let Some((_, field)) = members.iter().find(|(kind, _)| *kind == func.kind()) {
             self.field(func, field)
@@ -347,18 +360,18 @@ mod tests {
             ),
             (
                 "go",
-                "import x \"e/x\"\ntype S struct{}\ntype I interface{}\nfunc (s *S) F() { x.G() }\nfunc (s *P[K, V]) M() {}\nfunc (Q[T]) N() {}",
-                "struct S, interface I, method S.F, method P.M, method Q.N | e/x | G",
+                "import x \"e/x\"\ntype S struct{}\ntype I interface{}\nfunc (s *S) F() { x.G() }\nfunc (s *P[K, V]) M() {}\nfunc (Q[T]) N() { H[int](1); x.J[int](1) }",
+                "struct S, interface I, method S.F, method P.M, method Q.N | e/x | G, H, J",
             ),
             (
                 "rust",
-                "use a::b;\ntrait T {}\nenum E {}\nimpl<X> T for S<X> { fn f() { b::g() } }",
+                "use a::b;\ntrait T {}\nenum E {}\nimpl<X> T for S<X> { fn f() { b::g::<u8>() } }",
                 "trait T, enum E, method S::f | a::b | g",
             ),
             (
                 "typescript",
-                "import x from 'y';\ntype U = 1;\nabstract class C { m() { x.g() } }",
-                "type U, class C, method C.m | y | g",
+                "import x from 'y';\ntype U = 1;\nabstract class C { m() { x.g(new D()) } }",
+                "type U, class C, method C.m | y | g, D",
             ),
             (
                 "tsx",
