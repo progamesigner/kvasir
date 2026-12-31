@@ -31,19 +31,19 @@ pub fn search(store: &Store, zoekt_url: Option<&str>, query: &SearchQuery) -> Re
 }
 
 fn search_zoekt(url: &str, query: &SearchQuery) -> Result<Vec<Value>> {
-    let mut parts = vec![if query.regex {
-        query.query.to_string()
+    let pattern = if query.regex {
+        query.query.into()
     } else {
-        escape(query.query)
-    }];
+        fancy_regex::escape(query.query)
+    };
+    let pattern = pattern.replace('\\', r"\\").replace('"', "\\\"");
+    let case = if query.case_sensitive { "yes" } else { "no" };
+    let mut parts = vec![format!("content:\"{pattern}\" case:{case}")];
     if let Some(repo) = query.repo {
-        parts.push(format!("repo:^{}$", escape(repo)));
+        parts.push(format!("repo:^{}$", fancy_regex::escape(repo)));
     }
     if let Some(language) = query.language {
         parts.push(format!("lang:{language}"));
-    }
-    if query.case_sensitive {
-        parts.push("case:yes".into());
     }
     let data: Value = ureq::post(format!("{}/api/search", url.trim_end_matches('/')))
         .config()
@@ -135,17 +135,6 @@ fn hit(
         "snippet": source.trim().chars().take(200).collect::<String>(),
         "backend": backend,
     })
-}
-
-/// Escape a literal for Zoekt, including the spaces that would otherwise split the query.
-fn escape(literal: &str) -> String {
-    literal
-        .chars()
-        .flat_map(|c| {
-            let special = r"()[]{}?*+-|^$\.&~#".contains(c) || c.is_ascii_whitespace();
-            special.then_some('\\').into_iter().chain([c])
-        })
-        .collect()
 }
 
 /// An FTS5 expression that narrows the candidate files, or "" when every file is a candidate.

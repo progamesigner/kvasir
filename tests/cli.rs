@@ -242,7 +242,10 @@ fn prefers_zoekt_and_falls_back_to_sqlite() {
         "line": 3, "snippet": "my_lib", "backend": "zoekt",
     }]);
     assert_eq!(search("my lib()"), hit);
-    assert_eq!(server.join().unwrap()["Q"], r"my\ lib\(\) repo:^app$");
+    assert_eq!(
+        server.join().unwrap()["Q"],
+        r#"content:"my lib\\(\\)" case:no repo:^app$"#
+    );
 
     // The server has stopped listening.
     assert_eq!(search("import my_lib")[0]["backend"], "sqlite");
