@@ -2,7 +2,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use anyhow::{Context, Result};
+use anyhow::{Context, Result, ensure};
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OptionalExtension, ToSql, params};
 use serde_json::{Map, Value, json};
@@ -62,13 +62,13 @@ impl Store {
 
     pub fn upsert_repo(&self, name: &str, root: &str, manifests: &RepoManifests) -> Result<()> {
         let now = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH)?;
-        self.conn.execute(
+        let changed = self.conn.execute(
             "INSERT INTO repos (name, root_path, indexed_at, package_names_json)
              VALUES (?, ?, ?, ?)
              ON CONFLICT(name) DO UPDATE SET
-                 root_path = excluded.root_path,
                  indexed_at = excluded.indexed_at,
-                 package_names_json = excluded.package_names_json",
+                 package_names_json = excluded.package_names_json
+             WHERE root_path = excluded.root_path",
             params![
                 name,
                 root,
@@ -76,6 +76,10 @@ impl Store {
                 serde_json::to_string(&manifests.package_names)?
             ],
         )?;
+        ensure!(
+            changed == 1,
+            "{root}: another repository named {name} is already indexed"
+        );
         self.replace_repo_deps(name, &manifests.dependencies)
     }
 
