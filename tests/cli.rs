@@ -92,6 +92,7 @@ fn indexes_only_what_changed() {
     assert_eq!(counts(&run(dir.path(), &["index", "app"])), [0, 1, 0, 0]);
 
     assert_eq!(run(dir.path(), &["symbol", "gone"]), json!([]));
+    assert_eq!(run(dir.path(), &["symbol", "re_amed"]), json!([]));
     assert_eq!(run(dir.path(), &["search", "my_lib"]), json!([]));
     assert_eq!(
         run(dir.path(), &["symbol", "renamed"])[0]["rel_path"],

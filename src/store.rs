@@ -371,7 +371,7 @@ impl Store {
         let matches = if exact {
             "name = ?1"
         } else {
-            "name LIKE '%' || ?1 || '%'"
+            "instr(lower(name), lower(?1))"
         };
         self.rows(
             &format!(
