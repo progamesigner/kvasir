@@ -40,7 +40,7 @@ struct Task {
     rel_path: String,
     language: &'static str,
     size_bytes: i64,
-    mtime_ns: i64,
+    ctime_ns: i64,
     previous_sha256: Option<String>,
 }
 
@@ -129,9 +129,9 @@ fn index_repo(store: &Store, path: &str) -> Result<Value> {
         }
         seen.insert(rel_path.clone());
         let size_bytes = meta.len() as i64;
-        let mtime_ns = meta.mtime() * 1_000_000_000 + meta.mtime_nsec();
+        let ctime_ns = meta.ctime() * 1_000_000_000 + meta.ctime_nsec();
         let previous = existing.get(&rel_path);
-        if previous.is_some_and(|p| p.mtime_ns == mtime_ns && p.size_bytes == size_bytes) {
+        if previous.is_some_and(|p| p.ctime_ns == ctime_ns && p.size_bytes == size_bytes) {
             skipped += 1;
             continue;
         }
@@ -140,7 +140,7 @@ fn index_repo(store: &Store, path: &str) -> Result<Value> {
             rel_path,
             language,
             size_bytes,
-            mtime_ns,
+            ctime_ns,
             previous_sha256: previous.map(|p| p.sha256.clone()),
         });
     }
@@ -227,7 +227,7 @@ fn process(task: &Task) -> Outcome {
         return Outcome::Binary;
     }
     let stamp = FileStamp {
-        mtime_ns: task.mtime_ns,
+        ctime_ns: task.ctime_ns,
         size_bytes: task.size_bytes,
         sha256: hex(&Sha256::digest(&raw)),
     };

@@ -19,7 +19,7 @@ CREATE TABLE files (
     rel_path TEXT NOT NULL,
     language TEXT NOT NULL,
     size_bytes INTEGER NOT NULL,
-    mtime_ns INTEGER NOT NULL,
+    ctime_ns INTEGER NOT NULL,
     sha256 TEXT NOT NULL,
     line_count INTEGER NOT NULL,
     UNIQUE(repo, rel_path)

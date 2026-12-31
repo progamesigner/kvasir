@@ -83,7 +83,11 @@ fn indexes_only_what_changed() {
     assert_eq!(counts(&run(dir.path(), &["index", "app"])), [2, 0, 0, 0]);
 
     fs::remove_file(dir.path().join("app/c.py")).unwrap();
-    write(dir.path(), "app/b.py", "def renamed(): pass\n");
+    let b = dir.path().join("app/b.py");
+    let modified = fs::metadata(&b).unwrap().modified().unwrap();
+    let source = "def renamed(): pass # equal length\n";
+    write(dir.path(), "app/b.py", source);
+    fs::File::open(&b).unwrap().set_modified(modified).unwrap();
     assert_eq!(counts(&run(dir.path(), &["index", "app"])), [1, 0, 1, 0]);
     assert_eq!(counts(&run(dir.path(), &["index", "app"])), [0, 1, 0, 0]);
 

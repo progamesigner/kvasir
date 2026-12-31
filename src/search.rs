@@ -228,7 +228,7 @@ mod tests {
         let store = Store::connect(&dir.path().join("index.db")).unwrap();
         store.reset().unwrap();
         let stamp = FileStamp {
-            mtime_ns: 0,
+            ctime_ns: 0,
             size_bytes: 0,
             sha256: String::new(),
         };

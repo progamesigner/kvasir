@@ -15,7 +15,7 @@ const SCHEMA_VERSION: i64 = 3;
 
 /// What the index knows about a file, used to skip unchanged ones.
 pub struct FileStamp {
-    pub mtime_ns: i64,
+    pub ctime_ns: i64,
     pub size_bytes: i64,
     pub sha256: String,
 }
@@ -128,10 +128,10 @@ impl Store {
     pub fn repo_files(&self, repo: &str) -> Result<HashMap<String, FileStamp>> {
         let mut stmt = self
             .conn
-            .prepare("SELECT rel_path, mtime_ns, size_bytes, sha256 FROM files WHERE repo = ?")?;
+            .prepare("SELECT rel_path, ctime_ns, size_bytes, sha256 FROM files WHERE repo = ?")?;
         let files = stmt.query_map([repo], |row| {
             let stamp = FileStamp {
-                mtime_ns: row.get(1)?,
+                ctime_ns: row.get(1)?,
                 size_bytes: row.get(2)?,
                 sha256: row.get(3)?,
             };
@@ -165,9 +165,9 @@ impl Store {
     pub fn touch_file(&self, repo: &str, rel_path: &str, stamp: &FileStamp) -> Result<()> {
         self.conn
             .prepare_cached(
-                "UPDATE files SET mtime_ns = ?, size_bytes = ? WHERE repo = ? AND rel_path = ?",
+                "UPDATE files SET ctime_ns = ?, size_bytes = ? WHERE repo = ? AND rel_path = ?",
             )?
-            .execute(params![stamp.mtime_ns, stamp.size_bytes, repo, rel_path])?;
+            .execute(params![stamp.ctime_ns, stamp.size_bytes, repo, rel_path])?;
         Ok(())
     }
 
@@ -184,7 +184,7 @@ impl Store {
         self.conn
             .prepare_cached(
                 "INSERT INTO files
-                     (repo, rel_path, language, size_bytes, mtime_ns, sha256, line_count)
+                     (repo, rel_path, language, size_bytes, ctime_ns, sha256, line_count)
                  VALUES (?, ?, ?, ?, ?, ?, ?)",
             )?
             .execute(params![
@@ -192,7 +192,7 @@ impl Store {
                 rel_path,
                 language,
                 stamp.size_bytes,
-                stamp.mtime_ns,
+                stamp.ctime_ns,
                 stamp.sha256,
                 parsed.line_count as i64
             ])?;
